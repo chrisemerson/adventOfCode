@@ -10,8 +10,8 @@ type Options = {
 }
 
 type DayPart = {
-    Solve: string -> string
-    Expected: string option
+    Solve: string -> obj
+    Expected: obj option
 }
 
 let green text = sprintf "\u001b[32m%s\u001b[0m" text
@@ -34,11 +34,7 @@ let findDay (dayNum: int) : Result<DayPart * DayPart, string> =
             let getPartFn funcName =
                 match t.GetMethod(funcName, flags) with
                     | null -> None
-                    | m ->
-                        Some (fun (input: string) ->
-                            let res = m.Invoke(null, [| box input |])
-                            string res
-                        )
+                    | m -> Some (fun (input: string) -> m.Invoke(null, [| box input |]))
 
             let getExpectedVal propName =
                 match t.GetProperty(propName, flags) with
@@ -46,7 +42,7 @@ let findDay (dayNum: int) : Result<DayPart * DayPart, string> =
                     | p ->
                         match p.GetValue(null) with
                         | null -> None
-                        | v -> Some (string v)
+                        | v -> Some v
 
             match getPartFn "part1", getPartFn "part2" with
                 | Some p1, Some p2 ->
@@ -86,9 +82,9 @@ let runPart label (part: DayPart) isTest input =
             match part.Expected with
                 | None -> " (no expected value defined)"
                 | Some expected when result = expected -> sprintf " -> %s" (green "Test OK")
-                | Some expected -> sprintf " -> %s (expected %s)" (red "Test failed") expected
+                | Some expected -> sprintf " -> %s (expected %A)" (red "Test failed") expected
 
-    printfn "%s: %s (%.2f ms)%s" label result sw.Elapsed.TotalMilliseconds status
+    printfn "%s: %A (%.2f ms)%s" label result sw.Elapsed.TotalMilliseconds status
 
 [<EntryPoint>]
 let main argv =

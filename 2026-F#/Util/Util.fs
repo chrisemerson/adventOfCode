@@ -1,0 +1,8 @@
+module Util
+
+open System
+
+let getTrimmedLines (input: string) : string[] =
+    input.Split([| "\r\n"; "\n" |], StringSplitOptions.RemoveEmptyEntries ||| StringSplitOptions.TrimEntries)
+
+let getArrayOfNumbers (input: string) : int[] = getTrimmedLines input |> Array.map int
