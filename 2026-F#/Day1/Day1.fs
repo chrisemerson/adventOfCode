@@ -1,6 +1,5 @@
 module Day1
 
-open System
 open Util
 
 let runPart (input: string) sortFn =
