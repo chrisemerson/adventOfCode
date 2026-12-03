@@ -2,29 +2,14 @@ module Day2
 
 open Util
 
-type RobotState = {
-    TotalDistance: int
-    CurrentChar: char
-}
+let waypoints = "roygbv"
 
-let waypoints = Map [ ('r', 0); ('o', 1); ('y', 2); ('g', 3); ('b', 4); ('v', 5) ]
+let distBetweenLetters (a: char) (b: char) = (waypoints.IndexOf(b) - waypoints.IndexOf(a) + 5) % 6 + 1
 
-let distanceBetweenLetters (a: char) (b: char): int = (waypoints[b] - waypoints[a] + 5) % 6 + 1
+let runStep (total, curr) next = total + distBetweenLetters curr next, next
+let runPart (input: string) = Seq.fold runStep (0, 'r') input |> fst
 
-let runStep (state: RobotState) nextStep: RobotState = {
-    TotalDistance = state.TotalDistance + distanceBetweenLetters state.CurrentChar nextStep
-    CurrentChar = nextStep
-}
-
-let runPart (input: string) = (Seq.fold runStep { TotalDistance = 0; CurrentChar = 'r' } input).TotalDistance
-
-let countOccurrencesOfCharInString (c: char) (str: string) = str |> Seq.filter ((=) c) |> Seq.length
-
-let rearrangeForMaximumDistance (input: string): string =
-    Map.keys waypoints
-    |> Seq.sortByDescending (distanceBetweenLetters 'r')
-    |> Seq.map (fun x -> String.replicate (countOccurrencesOfCharInString x input) (string x))
-    |> String.concat ""
+let rearrangeForMaximumDistance input = input |> Seq.sortByDescending (distBetweenLetters 'r') |> System.String.Concat
 
 let part1 (input: string) = input |> getTrimmedString |> runPart
 let part2 (input: string) = input |> getTrimmedString |> rearrangeForMaximumDistance |> runPart
