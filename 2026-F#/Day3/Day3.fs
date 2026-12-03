@@ -2,34 +2,41 @@ module Day3
 
 open Util
 
-let getInputGridSize grid = (Array2D.length1 grid, Array2D.length2 grid)
+let inBounds (rows, cols) (y, x) = y >= 0 && y < rows && x >= 0 && x < cols
 
-let getPossibleGridSquaresUpright (rows, cols) =
-    Seq.allPairs
-        (Seq.allPairs [ 0 .. rows - 1 ] [ 0 .. cols - 1 ])
-        [1 .. (min rows cols) - 1]
+let allTrees (grid: char[,]) coords: bool = coords |> Seq.forall (fun (y, x) -> grid[y, x] = '#')
 
-let getPossibleGridSquaresRotated (rows, cols) =
-    Seq.allPairs
-        (Seq.allPairs [ 0 .. rows - 1 ] [ 0 .. cols - 1 ])
-        [1 .. (min rows cols) - 1]
-    |> Seq.map (fun ((y, x), l) -> ((y, x), (y, x), (y, x), (y, x)))
+let getTreeCoords (rows, cols) (grid: char[,]) =
+    Seq.allPairs [ 0 .. rows - 1 ] [ 0 .. cols - 1 ]
+    |> Seq.filter (fun (y, x) -> grid[y,x] = '#')
 
-//    |> Seq.map (fun ((r1, r2), (c1, c2)) -> ((c1, r1), (c2, r1), (c2, r2), (c1, r2)))
-//    |> Seq.filter isSquareFn
+let generateUprightSquares (rows, cols) treeCoords =
+    treeCoords
+    |> fun x -> Seq.allPairs x [1 .. (min rows cols) - 1]
+    |> Seq.map (fun ((y, x), l) -> [(y, x); (y, x + l); (y + l, x + l); (y + l, x)])
 
-let allTrees (grid: char[,]) ((a, b), (c, d), (e, f), (g, h)): bool =
-    grid[a, b] = '#' && grid[c, d] = '#' && grid[e, f] = '#' && grid[g, h] = '#'
+let generateRotatedSquares (rows, cols) treeCoords =
+    treeCoords
+    |> fun x -> Seq.allPairs x (
+        Seq.allPairs [0 .. rows - 1] [0 .. cols - 1]
+        |> Seq.filter (fun (dy, dx) -> dy > 0 || dx > 0)
+    )
+    |> Seq.map (fun ((y, x), (dy, dx)) -> [(y, x); (y + dy, x + dx); (y + dy + dx, x + dx - dy); (y + dx, x - dy)])
 
-let runPart grid getSquaresFn =
+let runPart grid squaresGenFn =
+    let (rows, cols) = (Array2D.length1 grid, Array2D.length2 grid)
+
     grid
-    |> getInputGridSize
-    |> getSquaresFn
-//    |> Seq.filter (allTrees grid)
-//    |> Seq.length
+    |> getTreeCoords (rows, cols)
+    |> squaresGenFn (rows, cols)
+    |> Seq.filter (Seq.forall (inBounds (rows, cols)))
+    |> Seq.filter (allTrees grid)
+    |> Seq.map List.sort
+    |> Seq.distinct
+    |> Seq.length
 
-let part1 (input: string) = runPart (getGrid input) getPossibleGridSquaresUpright
-let part2 (input: string) = runPart (getGrid input) getPossibleGridSquaresRotated
+let part1 (input: string) = runPart (getGrid input) generateUprightSquares
+let part2 (input: string) = runPart (getGrid input) generateRotatedSquares
 
 let part1TestExpected = 5
 let part2TestExpected = 6
