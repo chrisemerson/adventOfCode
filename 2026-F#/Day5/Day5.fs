@@ -54,7 +54,7 @@ let rec tryAllButtons states len instructions =
         tryAllButtons (normaliseList (states @ newStates)) (len - 1) instructions
     | _ ->
         let newStates = normaliseList (List.collect (fun s -> List.map (runOperationWithLimit s) instructions) states)
-        let unseenStates = normaliseList (List.filter (fun x -> not (List.contains x states)) newStates)
+        let unseenStates = List.filter (fun x -> not (List.contains x states)) newStates
         if unseenStates.IsEmpty
             then states
             else tryAllButtons (states @ unseenStates) len instructions
