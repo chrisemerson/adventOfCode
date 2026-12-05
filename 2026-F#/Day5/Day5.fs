@@ -1,6 +1,5 @@
 module Day5
 
-open System.Linq
 open System.Text.RegularExpressions
 
 type Operation =
@@ -31,7 +30,7 @@ let parseInput (input: string)=
     |> Seq.map (fun m -> m.Groups[1].Value |> parseToken)
     |> Seq.toList
 
-let executeOperation (current: string) (instruction: Operation) =
+let runOperation (current: string) (instruction: Operation) =
     match instruction with
     | Append n -> string (int $"{current}{n}")
     | Multiply n -> string ((int current) * n)
@@ -39,28 +38,28 @@ let executeOperation (current: string) (instruction: Operation) =
     | Replace (a, b) -> current.Replace(string a, string b)
     | Octal -> System.Convert.ToString(int current, 8)
     | Backspace -> if current.Length <= 1 then "0" else current[..current.Length - 2]
-    | Unknown t -> failwithf $"Unsupported operation: {t}"
+    | Unknown t -> failwith $"Unsupported operation: {t}"
 
-let executeOperationWithLimit (current: string) (instruction: Operation) =
-    let result = executeOperation current instruction
+let runOperationWithLimit (current: string) (instruction: Operation) =
+    let result = runOperation current instruction
     if (int result) > 9999 then current else result
 
-let normaliseList lst = lst |> List.map int |> List.distinct |> List.map string
+let normaliseList lst = List.map int lst |> List.distinct |> List.map string
 
 let rec tryAllButtons states len instructions =
     match len with
-    | 0 -> states
+    | 0 -> normaliseList states
     | n when n > 0 ->
-        let newStates = List.collect (fun s -> List.map (executeOperation s) instructions) states
-        tryAllButtons (normaliseList newStates) (len - 1) instructions
-    | n ->
-        let newStates = List.collect (fun s -> List.map (executeOperationWithLimit s) instructions) states
-        let unseenStates = List.filter (fun x -> not (states.Contains x)) newStates
-        if unseenStates.Length = 0
+        let newStates = List.collect (fun s -> List.map (runOperation s) instructions) states
+        tryAllButtons (normaliseList (states @ newStates)) (len - 1) instructions
+    | _ ->
+        let newStates = normaliseList (List.collect (fun s -> List.map (runOperationWithLimit s) instructions) states)
+        let unseenStates = normaliseList (List.filter (fun x -> not (List.contains x states)) newStates)
+        if unseenStates.IsEmpty
             then states
-            else tryAllButtons (normaliseList (states @ unseenStates)) len instructions
+            else tryAllButtons (states @ unseenStates) len instructions
 
-let runPart input comboFn = parseInput input |> comboFn |> List.map int |> List.sum
+let runPart input comboFn = parseInput input |> comboFn |> List.sumBy int
 let part1 (input: string) = runPart input (tryAllButtons ["0"] 3)
 let part2 (input: string) = runPart input (tryAllButtons ["0"] -1)
 
