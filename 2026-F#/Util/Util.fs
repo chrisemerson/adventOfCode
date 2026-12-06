@@ -11,5 +11,5 @@ let getTrimmedString (input: string): string = input.Trim()
 
 let getGrid (input: string) =
     getTrimmedLines input
-    |> Array.map (fun l -> Seq.map id l)
+    |> Array.map (Seq.map id)
     |> array2D
