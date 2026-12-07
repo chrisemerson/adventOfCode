@@ -6,6 +6,7 @@ open System.Reflection
 type Options = {
     Day: int
     Part: int option
+    Args: List<string> option
     UseSample: bool
 }
 
@@ -55,17 +56,17 @@ let parseArgs (argv: string array) : Result<Options, string> =
     let flags, positional = argv |> Array.partition (fun s -> s.StartsWith("-"))
     let useSample = flags |> Array.exists (fun f -> f = "--test" || f = "-t")
 
-    match positional with
-        | [| d |] ->
+    match Array.toList positional with
+        | [ d ] ->
             match Int32.TryParse d with
-                | true, day -> Ok { Day = day; Part = None; UseSample = useSample }
+                | true, day -> Ok { Day = day; Part = None; UseSample = useSample; Args = None }
                 | false, _ -> Error (sprintf "Invalid day number: '%s'" d)
 
-        | [| d; p |] ->
+        | d :: p :: rest ->
             match Int32.TryParse d, Int32.TryParse p with
-                | (true, day), (true, 1) -> Ok { Day = day; Part = Some 1; UseSample = useSample }
-                | (true, day), (true, 2) -> Ok { Day = day; Part = Some 2; UseSample = useSample }
-                | (true, day), (true, _) -> Error "Part must be 1 or 2"
+                | (true, day), (true, 1) -> Ok { Day = day; Part = Some 1; UseSample = useSample; Args = Some rest }
+                | (true, day), (true, 2) -> Ok { Day = day; Part = Some 2; UseSample = useSample; Args = Some rest }
+                | (true, _), (true, _) -> Error "Part must be 1 or 2"
                 | _ -> Error "Day and part must be integers"
 
         | _ -> Error "Usage: dotnet run <day> [part] [--test | -t]"
