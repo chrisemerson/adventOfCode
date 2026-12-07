@@ -30,15 +30,16 @@ let rec findCoordOfNode node nodeMap =
     match Map.find node nodeMap with
     | Location (x, y) -> (x, y)
     | Between (n1, n2) ->
-        let node1Coords = findCoordOfNode n1 nodeMap
-        let node2Coords = findCoordOfNode n2 nodeMap
-        ((fst node1Coords + fst node2Coords) / 2, (snd node1Coords + snd node2Coords) / 2)
+        let n1x, n1y = findCoordOfNode n1 nodeMap
+        let n2x, n2y = findCoordOfNode n2 nodeMap
+        ((n1x + n2x) / 2, (n1y + n2y) / 2)
     | Offset (n, (dx, dy)) ->
-        let nodeCoords = findCoordOfNode n nodeMap
-        (fst nodeCoords + dx, snd nodeCoords + dy)
+        let x, y = findCoordOfNode n nodeMap
+        (x + dx, y + dy)
 
-let part1 (input: string) = parseInput input |> findCoordOfNode "SHOVEL" |> fun (x, y) -> $"{x},{y}"
-let part2 (input: string) = "Not Implemented Yet"
+let runPart input node = parseInput input |> findCoordOfNode node |> fun (x, y) -> $"{x},{y}"
+let part1 (input: string) = runPart input "SHOVEL"
+let part2 (input: string) = runPart input "X"
 
 let part1TestExpected = "10185,13797"
 let part2TestExpected = 0
