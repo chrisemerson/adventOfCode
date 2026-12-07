@@ -26,20 +26,23 @@ let parseLine (line: string) =
 
 let parseInput input = getTrimmedLines input |> Array.map parseLine |> Map.ofArray
 
-let rec findCoordOfNode node nodeMap =
-    match Map.find node nodeMap with
-    | Location (x, y) -> (x, y)
-    | Between (n1, n2) ->
-        let n1x, n1y = findCoordOfNode n1 nodeMap
-        let n2x, n2y = findCoordOfNode n2 nodeMap
-        ((n1x + n2x) / 2, (n1y + n2y) / 2)
-    | Offset (n, (dx, dy)) ->
-        let x, y = findCoordOfNode n nodeMap
-        (x + dx, y + dy)
+let rec findCoordOfNode node (nodeMap: Map<string, LocationType>) =
+    match nodeMap.TryFind node with
+    | Some x ->
+        match x with
+        | Location (x, y) -> (x, y)
+        | Between (n1, n2) ->
+            let n1x, n1y = findCoordOfNode n1 nodeMap
+            let n2x, n2y = findCoordOfNode n2 nodeMap
+            ((n1x + n2x) / 2, (n1y + n2y) / 2)
+        | Offset (n, (dx, dy)) ->
+            let x, y = findCoordOfNode n nodeMap
+            (x + dx, y + dy)
+    | None -> failwithf "Node not found: %s" node
 
 let runPart input node = parseInput input |> findCoordOfNode node |> fun (x, y) -> $"{x},{y}"
 let part1 (input: string) = runPart input "SHOVEL"
-let part2 (input: string) = runPart input "X"
+let part2 (input: string) = runPart input "KPHPQC"
 
 let part1TestExpected = "10185,13797"
 let part2TestExpected = 0
