@@ -1,0 +1,3 @@
+Seed: hqrnpjkg
+Password start: 1244
+Password length: 16
