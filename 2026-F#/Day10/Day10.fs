@@ -75,7 +75,7 @@ let solveGridSimultaneously grid =
                     robots
                     |> List.map (fun (y, x) ->
                         let ny, nx = y + dy, x + dx
-                        if grid[ny, ncax] <> '#' then (ny, nx) else (y, x))
+                        if grid[ny, nx] <> '#' then (ny, nx) else (y, x))
 
                 match bestSteps.TryGetValue(nextRobots) with
                 | true, prevSteps when prevSteps <= nextSteps -> ()
