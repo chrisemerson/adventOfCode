@@ -5,6 +5,62 @@ open Util
 type ConnectionType = B | O | C //Blocked, Open, Connected
 type Dir = U | D | L | R
 type CheckStatus = Solved of int | Incomplete of int * int | Wrong
+
+type TeamTracker (totalTiles: int) =
+    let leader = Array.init totalTiles id
+    let teamSize = Array.create totalTiles 1
+
+    member _.Find(tile: int) =
+        let mutable current = tile
+        while current <> leader[current] do
+            leader[current] <- leader[leader[current]]
+            current <- leader[current]
+        current
+
+    member this.Union(tileA: int, tileB: int) =
+        let teamA = this.Find(tileA)
+        let teamB = this.Find(tileB)
+        if teamA <> teamB then
+            if teamSize[teamA] < teamSize[teamB] then
+                leader[teamA] <- teamB
+                teamSize[teamB] <- teamSize[teamB] + teamSize[teamA]
+            else
+                leader[teamB] <- teamA
+                teamSize[teamA] <- teamSize[teamA] + teamSize[teamB]
+
+    member this.Size(tile: int) = teamSize[this.Find(tile)]
+
+let buildTeams (grid: char[,]) =
+    let rows, cols = Array2D.length1 grid, Array2D.length2 grid
+    let teams = TeamTracker(rows * cols)
+    let id y x = y * cols + x
+
+    for y in 0 .. rows - 1 do
+        for x in 0 .. cols - 1 do
+            let u = id y x
+            match grid[y,x] with
+            | 'F' ->
+                if x + 1 < cols then teams.Union(u, id y (x + 1))
+                if y + 1 < rows then teams.Union(u, id (y + 1) x)
+            | '7' ->
+                if x - 1 >= 0 then teams.Union(u, id y (x - 1))
+                if y + 1 < rows then teams.Union(u, id (y + 1) x)
+            | 'L' ->
+                if x + 1 < cols then teams.Union(u, id y (x + 1))
+                if y - 1 >= 0 then teams.Union(u, id (y - 1) x)
+            | 'J' ->
+                if x - 1 >= 0 then teams.Union(u, id y (x - 1))
+                if y - 1 >= 0 then teams.Union(u, id (y - 1) x)
+            | '|' ->
+                if y - 1 >= 0 then teams.Union(u, id (y - 1) x)
+                if y + 1 < rows then teams.Union(u, id (y + 1) x)
+            | '-' ->
+                if x - 1 >= 0 then teams.Union(u, id y (x - 1))
+                if x + 1 < cols then teams.Union(u, id y (x + 1))
+            | _ -> ()
+
+    teams
+
 let Costs = Map [ '.', 0L; '#', 0L; '|', 2L; '-', 3L; 'F', 5L; '7', 7L; 'L', 11L; 'J', 13L ]
 
 let getCellNeighbours (grid: char[,]) y x =
@@ -15,19 +71,26 @@ let getCellNeighbours (grid: char[,]) y x =
                 | [ a; b; c; d ] -> (a, b, c, d)
                 | _ -> failwith "Should only be 4 neighbours!"
 
-let getCellNeighboursConnectionStatuses (grid: char[,]) y x =
+let getCellNeighboursConnectionStatuses (teams: TeamTracker) (targetLen: int) (grid: char[,]) y x =
     let top, right, bottom, left = getCellNeighbours grid y x
+    let cols = Array2D.length2 grid
+    let u = y * cols + x
     let err = "Error parsing connection statuses of neighbours"
 
-    let topCS = match top with | '#' | '-' | 'L' | 'J' -> B | '.' -> O | '|' | 'F' | '7' -> C | _ -> failwith err
-    let rightCS = match right with | '#' | '|' | 'L' | 'F' -> B | '.' -> O | '-' | 'J' | '7' -> C | _ -> failwith err
-    let bottomCS = match bottom with | '#' | '-' | 'F' | '7' -> B | '.' -> O | '|' | 'L' | 'J' -> C | _ -> failwith err
-    let leftCS = match left with | '#' | '|' | 'J' | '7' -> B | '.' -> O | '-' | 'L' | 'F' -> C | _ -> failwith err
+    //Returns B (Blocked) if connecting to (ny, nx) would close a loop before visiting the whole board
+    let openOrLoopBlocked ny nx =
+        let v = ny * cols + nx
+        if teams.Find(u) = teams.Find(v) && teams.Size(u) < targetLen then B else O
+
+    let topCS = match top with | '#' | '-' | 'L' | 'J' -> B | '.' -> openOrLoopBlocked (y - 1) x | '|' | 'F' | '7' -> C | _ -> failwith err
+    let rightCS = match right with | '#' | '|' | 'L' | 'F' -> B | '.' -> openOrLoopBlocked y (x + 1) | '-' | 'J' | '7' -> C | _ -> failwith err
+    let bottomCS = match bottom with | '#' | '-' | 'F' | '7' -> B | '.' -> openOrLoopBlocked (y + 1) x | '|' | 'L' | 'J' -> C | _ -> failwith err
+    let leftCS = match left with | '#' | '|' | 'J' | '7' -> B | '.' -> openOrLoopBlocked y (x - 1) | '-' | 'L' | 'F' -> C | _ -> failwith err
 
     (topCS, rightCS, bottomCS, leftCS)
 
-let replaceCellIfPossible (grid: char[,]) y x =
-    match getCellNeighboursConnectionStatuses grid y x with
+let replaceCellIfPossible (teams: TeamTracker) (targetLen: int) (grid: char[,]) y x =
+    match getCellNeighboursConnectionStatuses teams targetLen grid y x with
     | B, B, (C | O), (C | O) | (B | O), (B | O), C, C -> '7'
     | (C | O), B, B, (C | O) | C, (B | O), (B | O), C -> 'J'
     | (C | O), (C | O), B, B | C, C, (B | O), (B | O) -> 'L'
@@ -36,20 +99,49 @@ let replaceCellIfPossible (grid: char[,]) y x =
     | B, (C | O), B, (C | O) | (B | O), C, (B | O), C -> '-'
     | _ -> grid[y,x]
 
-let rec fillInBlanks (grid: char[,]) =
-    [ 0 .. Array2D.length1 grid - 1 ]
-    |> Seq.fold (fun (g: char[,], c) y ->
-        [ 0 .. Array2D.length2 grid - 1 ]
-        |> Seq.fold (fun (gg: char[,], cc) x ->
-            let newCell = replaceCellIfPossible gg y x
-            if gg[y,x] = '.' && newCell <> gg[y,x] then
-                let copy = Array2D.copy gg
-                copy[y,x] <- newCell
-                (copy, true)
-            else (gg, cc)
-        ) (g, c)
-    ) (grid, false)
-    |> fun (g, c) -> if c then fillInBlanks g else g
+let connectTile (teams: TeamTracker) (grid: char[,]) y x ch =
+    let rows, cols = Array2D.length1 grid, Array2D.length2 grid
+    let u = y * cols + x
+    let id yy xx = yy * cols + xx
+
+    match ch with
+    | 'F' ->
+        if x + 1 < cols then teams.Union(u, id y (x + 1))
+        if y + 1 < rows then teams.Union(u, id (y + 1) x)
+    | '7' ->
+        if x - 1 >= 0 then teams.Union(u, id y (x - 1))
+        if y + 1 < rows then teams.Union(u, id (y + 1) x)
+    | 'L' ->
+        if x + 1 < cols then teams.Union(u, id y (x + 1))
+        if y - 1 >= 0 then teams.Union(u, id (y - 1) x)
+    | 'J' ->
+        if x - 1 >= 0 then teams.Union(u, id y (x - 1))
+        if y - 1 >= 0 then teams.Union(u, id (y - 1) x)
+    | '|' ->
+        if y - 1 >= 0 then teams.Union(u, id (y - 1) x)
+        if y + 1 < rows then teams.Union(u, id (y + 1) x)
+    | '-' ->
+        if x - 1 >= 0 then teams.Union(u, id y (x - 1))
+        if x + 1 < cols then teams.Union(u, id y (x + 1))
+    | _ -> ()
+
+let rec fillInBlanks targetLen (grid: char[,]) =
+    let copy = Array2D.copy grid
+    let teams = buildTeams copy
+    let rows, cols = Array2D.length1 copy, Array2D.length2 copy
+    let mutable changed = true
+
+    while changed do
+        changed <- false
+        for y in 0 .. rows - 1 do
+            for x in 0 .. cols - 1 do
+                if copy[y,x] = '.' then
+                    let newCell = replaceCellIfPossible teams targetLen copy y x
+                    if newCell <> '.' then
+                        copy[y,x] <- newCell
+                        connectTile teams copy y x newCell
+                        changed <- true
+    copy
 
 let getPositionFactor y x = 1L + (int64 y) + (1000L * (int64 x))
 
@@ -60,8 +152,8 @@ let priceGrid (grid: char[,]) =
         |> Seq.fold (fun cc x -> cc + Costs[grid[y,x]] * getPositionFactor y x) c
     ) 0L
 
-let findPossibilitiesOfDamagedCell (grid: char[,]) y x =
-    let topCS, rightCS, bottomCS, leftCS = getCellNeighboursConnectionStatuses grid y x
+let findPossibilitiesOfDamagedCell (teams: TeamTracker) targetLen (grid: char[,]) y x =
+    let topCS, rightCS, bottomCS, leftCS = getCellNeighboursConnectionStatuses teams targetLen grid y x
 
     [ (topCS, "7F-", "LJ|"); (rightCS, "7J|", "LF-"); (bottomCS, "JL-", "F7|"); (leftCS, "LF|", "7J-") ]
     |> List.fold (fun (acc: char list) (cs, blockedChars, connectedChars) ->
@@ -71,10 +163,10 @@ let findPossibilitiesOfDamagedCell (grid: char[,]) y x =
            | _ -> acc
        ) ['F'; 'L'; '7'; 'J'; '|'; '-']
 
-let findPossibilitiesOfDamagedCells (grid: char[,]) =
-    Array2D.mapi (fun y x cell -> if cell = '.' then findPossibilitiesOfDamagedCell grid y x else [ cell ]) grid
+let findPossibilitiesOfDamagedCells (teams: TeamTracker) targetLen (grid: char[,]) =
+    Array2D.mapi (fun y x cell -> if cell = '.' then findPossibilitiesOfDamagedCell teams targetLen grid y x else [ cell ]) grid
 
-let checkGrid (grid: char[,]) =
+let checkGrid (targetLen: int) (grid: char[,]) =
     let rec step y x l d =
         if l > 0 && x = 0 && y = 0 then Solved l
         else match grid[y,x], d with
@@ -88,25 +180,18 @@ let checkGrid (grid: char[,]) =
              | '#', _ -> Wrong
              | _ -> failwith "Something went wrong"
 
-    let hashCount = [ 0 .. Array2D.length1 grid - 1 ]
-                    |> Seq.fold (fun c y ->
-                        [ 0 .. Array2D.length2 grid - 1 ]
-                        |> Seq.fold (fun cc x -> cc + (if grid[y,x] = '#' then 1 else 0)) c
-                    ) 0
-
-    let loopLen = step 0 0 0 U
-
-    match loopLen with
+    match step 0 0 0 U with
     | Incomplete (y, x) -> Incomplete (y, x)
-    | Solved l when l = (Array2D.length1 grid) * (Array2D.length2 grid) - hashCount -> Solved l
+    | Solved l when l = targetLen -> Solved l
     | _ -> Wrong
 
-let rec completeCircuit grid =
-    match checkGrid grid with
+let rec completeCircuit targetLen grid =
+    match checkGrid targetLen grid with
     | Solved _ -> Some grid
     | Wrong -> None
     | Incomplete (y, x) ->
-        let possibilities = findPossibilitiesOfDamagedCells grid
+        let teams = buildTeams grid
+        let possibilities = findPossibilitiesOfDamagedCells teams targetLen grid
         let subs = [ 0 .. Array2D.length1 grid - 1 ]
                    |> Seq.fold (fun acc y ->
                        [ 0 .. Array2D.length2 grid - 1 ]
@@ -118,14 +203,24 @@ let rec completeCircuit grid =
             subs
             |> List.find (fun (sy, sx, ps) -> sy = y && sx = x)
             |> (fun (y, x, ps) ->
-                    ps
-                    |> List.tryPick (fun char ->
+                ps
+                |> List.tryPick (fun char ->
                     let copy = Array2D.copy grid
                     copy[y,x] <- char
-                    completeCircuit (fillInBlanks copy)))
+                    completeCircuit targetLen (fillInBlanks targetLen copy)))
 
-let part1 (input: string) = getGrid input |> fillInBlanks |> priceGrid |> string
-let part2 (input: string) = getGrid input |> fillInBlanks |> completeCircuit |> Option.get |> priceGrid |> string
+let getTargetLen (grid: char[,]) =
+    let rows, cols = Array2D.length1 grid, Array2D.length2 grid
+    let hashCount =
+        [ 0 .. rows - 1 ]
+        |> Seq.fold (fun c y ->
+            [ 0 .. cols - 1 ]
+            |> Seq.fold (fun cc x -> cc + (if grid[y,x] = '#' then 1 else 0)) c
+        ) 0
+    rows * cols - hashCount
+
+let part1 (input: string) = getGrid input |> fillInBlanks 0 |> priceGrid |> string
+let part2 (input: string) = getGrid input |> fun g -> fillInBlanks (getTargetLen g) g |> priceGrid |> string
 
 let part1TestExpected = "290521"
 let part2TestExpected = "662985"
